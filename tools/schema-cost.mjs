@@ -44,4 +44,14 @@ for (const [k, n] of rows) console.log("  " + k.padEnd(16) + String(n).padStart(
 
 // A parameter costs ~60 characters of JSON scaffolding before you write a word.
 console.log("\nparameters:", Object.keys(props).length, "-> scaffolding ~" + Object.keys(props).length * 60 + " chars");
+
+// The schema is paid on every request, so growth is a decision, not a side
+// effect. Over budget: nonzero exit, and the reason names the longest items.
+const BUDGET = Number(process.env.DSH_COMPUTER_USE_SCHEMA_BUDGET || 11000);
+if (total > BUDGET) {
+  console.error(`\nschema budget exceeded: ${total} > ${BUDGET} chars per request (set DSH_COMPUTER_USE_SCHEMA_BUDGET to raise it)`);
+  process.exitCode = 1;
+} else {
+  console.log(`schema budget: ${total} / ${BUDGET} chars`);
+}
 process.exit(0);

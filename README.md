@@ -43,6 +43,8 @@ dsh plugin --profile desktop add link:F:\path\to\dsh-computer-use
 
 重启之后**还要开一个新会话**：工具清单在会话创建时装配，正在进行中的对话不会热更新，所以“重启了但老会话里依旧没有 `computer`”是正常现象，不是插件没装上（判断依据：`DSH_COMPUTER_USE_DEBUG=1` 会让插件在挂载时把 `apply` + `registered tool 'computer'` 打到 stderr）。
 
+（v0.32.0 起，装好之后只要在 profile 里把 `hmr.root` 指向插件源码目录，改代码就不再需要重启——见[改完就生效](#改完就生效新版本不必等下一次会话v0320)。）
+
 `dsh` 就是 DSH 自带的启动器，例如
 `& "$env:LOCALAPPDATA\Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd" plugin --profile desktop add ...`。
 
@@ -927,6 +929,88 @@ done 9/9 in 7.2s
 五份配方因此改了两条：`wps` 的 `open` 变成 `wait title`，`eclipse` 的 `open-resource`
 变成 `wait window` → 输入 → 回车 → `wait title`（回到主窗读标题）。
 
+## 改完就生效：新版本不必等下一次会话（v0.32.0）
+
+DSH 自带一个 HMR 服务（`@deepseek-ai/dsh-hmr`，base bundle 里已挂载，默认**只**看配置）：
+
+```yaml
+# dsh-base 的原文
+- id: hmr
+  name: '@deepseek-ai/dsh-hmr'
+  config:
+    root: []          # "module roots are opt-in"
+```
+
+`root` 是空数组时只热重载 `cordis.patch.yml`，模块代码要等重启。把它指向插件源码目录，保存即生效：
+
+```yaml
+# <profile>/cordis.patch.yml
+- id: hmr
+  config:
+    root:
+      - F:/Dharness/plugins
+```
+
+实测（本机，同一个正在运行的会话）：改一行 `lib/index.js`，约 1.5 秒后插件被重新 apply；新参数**当场**可用——主机此前加载的是 v0.30.0，加上 root 之后直接接受 v0.31.0 才有的 `probe:false`，返回也带上了新字段。证据在插件自己写的探针里：
+
+```
+2026-11-29T09:40:03Z pid=31212 hmr=true  profiles=6
+```
+
+（`hmr=false` 的那行是测试脚本自己 `loadTool()` 的结果——它没有宿主 ctx，正好说明这一行不是随便打印的。）
+
+两条边界：
+
+- **引擎不需要热重载**：每次动作都重新启动 `bin/cu.exe`（并复制到 `%LOCALAPPDATA%` 的中等完整性目录），重编译即生效。
+- **HMR 只管代码，不管装法**：新装一台机器时仍要 `dsh plugin add` + 重启一次；之后改这个包的 `lib/`、`profiles/` 都不用再重启。
+
+## 动手前先问一句：`expect`（v0.32.0）
+
+`assert` 是**做完之后**检查；`expect` 是**动手之前**检查：屏幕不是假设的样子，就停在这一步，一个字符也不输入。
+
+```text
+expect /Open Resource/ 6000
+type Hello.java
+key return
+```
+
+真机（Notepad，先启动再让计划自己确认）：
+
+```text
+1 launch notepad.exe pid 13064 hwnd 2951544
+2 wait /无标题|Notepad|行 1|Line 1/ 374ms
+3 sleep 400ms
+done 3/3 in 1.7s
+
+1 expect /无标题|Notepad|行 1/ ok :: rundsh wait window ok 无标题 wait-live.txt 行 1，列 52 70 个字符
+2 read 160ch via uia
+done 2/2 in 0.5s
+```
+
+假设错了的时候（注意 `last ok: (nothing ran yet)`——它没有打字）：
+
+```text
+1 expect FAILED after 615ms: expected /a sentence that is not on this screen/ before acting; screen says "…"
+stopped at step 1 of 2; last ok: (nothing ran yet)
+next: fix step 1 and rerun, or action="failures" to list what was saved
+```
+
+## 配方自己找程序（v0.32.0）
+
+计划里写死 `F:\WPS\WPS Office\12.1.0.29690\office6\wps.exe` 只描述一台机器。配方现在可以带 `paths`，计划只写程序名：
+
+```json
+{
+  "id": "wps",
+  "paths": ["F:/WPS/WPS Office/12.1.0.29690/office6/wps.exe", "C:/Program Files/WPS Office/office6/wps.exe"],
+  "plans": { "open": ["launch wps.exe | {{file}}", "wait title /\\.docx|\\.doc|文字/ 28000"] }
+}
+```
+
+第一个存在的候选胜出；都不在时报出它试过哪些路径：`launch: wps.exe is not installed here; tried F:/…wps.exe, C:/…wps.exe`。
+
+schema 同时收了油门：`node tools/schema-cost.mjs` 现在有预算（默认 11,000 字符/请求，`DSH_COMPUTER_USE_SCHEMA_BUDGET` 可调），超了就以非零退出，并在最长项里指名道姓。本次从 11,601 收到 **10,938**。
+
 ## 一次调用回答"现在能不能动手"（v0.31.0）
 
 以前开场要两次：`session` 告诉你 `locked`，但 `LockApp.exe` 在 Windows 11 上常驻，这条信息几乎永远是 `true`；要知道事件到底到不到屏幕，还得再跑一次 `inputcheck`。
@@ -1090,7 +1174,7 @@ node test\console.mjs
 node test\input.mjs
 ```
 
-最近一次全量结果：`162 passed, 0 failed`；`profiles.mjs` 42 项全过（匹配语义、`profiles` 不泄漏计划正文、`state.profile` 命中/未命中、`run` 用 `profile`+`task` 自动定位窗口并解析 `{{alias}}`、未知画像/计划/窗口的报错）；`profile-live.mjs` 7 项全过（真机：`launch cmd` → profile 的 `match` 解析出 hwnd → 重放只读计划 → `readtext` 读到 400 字符，`strategy=uia`）；`targets.mjs` 38 项全过（vmrun/ssh argv、guest 真实退出码、二进制 `get` 字节一致、stdout 只留尾部）；`e2e.mjs` 观察链路 OK；`readtext.mjs` 10 项全过（控制台读到 400 字符、`waittext` 109 ms 命中提示符、`--trim` 1440×720 → 483×720 且 PNG 678 KB → 12 KB）；`plan.mjs` 9 项全过（5 步计划一次调用 108 字节 transcript、`done 5/5 in 1.2s`、失败时带上窗口尾部文本）；`panel.mjs` 27 项全过（无 token 401、目录外文件 404、`kill` 403、前缀挂载、客户端 bundle 注册 tab 与 settings section）；`console.mjs` 七步全过；`input.mjs` 两条闭环都 `MATCH`（`SendInput` 键盘与 UIA `SetValue`/`Invoke` 各自独立验证）。
+最近一次全量结果：`166 passed, 0 failed`；`profiles.mjs` 42 项全过（匹配语义、`profiles` 不泄漏计划正文、`state.profile` 命中/未命中、`run` 用 `profile`+`task` 自动定位窗口并解析 `{{alias}}`、未知画像/计划/窗口的报错）；`profile-live.mjs` 7 项全过（真机：`launch cmd` → profile 的 `match` 解析出 hwnd → 重放只读计划 → `readtext` 读到 400 字符，`strategy=uia`）；`targets.mjs` 38 项全过（vmrun/ssh argv、guest 真实退出码、二进制 `get` 字节一致、stdout 只留尾部）；`e2e.mjs` 观察链路 OK；`readtext.mjs` 10 项全过（控制台读到 400 字符、`waittext` 109 ms 命中提示符、`--trim` 1440×720 → 483×720 且 PNG 678 KB → 12 KB）；`plan.mjs` 9 项全过（5 步计划一次调用 108 字节 transcript、`done 5/5 in 1.2s`、失败时带上窗口尾部文本）；`panel.mjs` 27 项全过（无 token 401、目录外文件 404、`kill` 403、前缀挂载、客户端 bundle 注册 tab 与 settings section）；`console.mjs` 七步全过；`input.mjs` 两条闭环都 `MATCH`（`SendInput` 键盘与 UIA `SetValue`/`Invoke` 各自独立验证）。
 
 CI（`.github/workflows/ci.yml`，windows-latest）每次 push 会自动跑「编译桥 → 断言 `bin/cu.exe` 存在 → 143 项契约单测 → 38 项跨机适配单测 → 42 项画像单测」，并把编出来的 `cu.exe` 作为 artifact 上传。它只跑不抢焦点的部分，真机注入脚本 `console.mjs` / `input.mjs` / `plan.mjs` 需要人盯着，不进 CI。
 
@@ -1117,7 +1201,7 @@ CI（`.github/workflows/ci.yml`，windows-latest）每次 push 会自动跑「�
 
 ## 目录
 
-- [第一次用：先重启，再按顺序走一遍](docs/FIRST-RUN.md)
+- [第一次用：先重启，再按顺序走一遍](docs/FIRST-RUN.md)（装好之后改代码不用再重启，见 v0.32.0）
 
 ```text
 dsh-computer-use/

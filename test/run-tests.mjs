@@ -1149,5 +1149,73 @@ console.log("\n[runs log]");
     eq(runsLines.length <= 200, true);
   });
 };
+console.log("\n[expect before input, paths for recipes]");
+{
+  const t = boot({
+    profiles: [
+      {
+        id: "notepad",
+        match: { process: "notepad.exe" },
+        plans: {
+          go: "expect /hello/ 300\nsleep 5",
+          wrong: "expect /never-there/ 220\ntype hi"
+        }
+      }
+    ]
+  });
+
+  await check("expect passes when the screen already says it", async () => {
+    cp.calls.length = 0;
+    const r = await t.execute({ action: "run", profile: "notepad", task: "go", hwnd: "999001" }, {});
+    assert.match(trans(r), /1 expect \/hello\/ ok :: /);
+  });
+
+  await check("a failed expect stops the plan before it types", async () => {
+    cp.calls.length = 0;
+    const r = await t.execute({ action: "run", profile: "notepad", task: "wrong", hwnd: "999001" }, {});
+    assert.match(trans(r), /1 expect FAILED after \d+ms: expected \/never-there\/ before acting/);
+    eq(callOf("type").length, 0);
+  });
+}
+
+{
+  // A recipe names where the app usually lives; a plan says only its name.
+  const bin = path.join(ARTIFACTS, "dummy-app");
+  fs.mkdirSync(bin, { recursive: true });
+  const dummy = path.join(bin, "notepad.exe");
+  fs.writeFileSync(dummy, "not a real exe - launch is stubbed");
+  const asUrl = dummy.replace(/\\/g, "/");
+  const t = boot({
+    profiles: [
+      {
+        id: "notepad",
+        match: { process: "notepad.exe" },
+        paths: ["C:/nope/notepad.exe", asUrl],
+        plans: { start: "launch notepad.exe | /x" }
+      }
+    ]
+  });
+
+  await check("a launch by name resolves against the profile paths", async () => {
+    cp.calls.length = 0;
+    await t.execute({ action: "run", profile: "notepad", task: "start" }, {});
+    const inv = callOf("launch")[0];
+    assert.ok(inv, "no launch call");
+    eq(inv.argv[inv.argv.indexOf("--path") + 1], asUrl);
+    eq(inv.argv[inv.argv.indexOf("--args") + 1], "/x");
+  });
+
+  const t2 = boot({
+    profiles: [
+      { id: "notepad", match: { process: "notepad.exe" }, paths: ["C:/nope/notepad.exe"], plans: { start: "launch notepad.exe" } }
+    ]
+  });
+  await check("a missing app says which paths it tried", async () => {
+    cp.calls.length = 0;
+    const r = await t2.execute({ action: "run", profile: "notepad", task: "start" }, {});
+    assert.match(trans(r), /not installed here; tried C:\/nope\/notepad\.exe/);
+  });
+}
+
 console.log(`\n${pass} passed, ${fail} failed\n`);
 process.exit(fail ? 1 : 0);

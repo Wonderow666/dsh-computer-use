@@ -33,7 +33,7 @@
       "notes": "From the lab6 run: Eclipse exposes its workbench tree, so `press`/`find` work; the Console maximises with a double click on its tab. Ctrl+F11 re-runs the last launch configuration.",
       "plans": {
         "open-resource": [
-          "key ctrl+shift+r",
+          "launch eclipse.exe | -data D:\\Java",
           "wait window /Open Resource|打开资源/ 6000",
           "type {{file}}",
           "key return",
@@ -48,7 +48,12 @@
           "key ctrl+a",
           "key ctrl+c"
         ]
-      }
+      },
+      "paths": [
+        "D:/eclipse/eclipse.exe",
+        "C:/eclipse/eclipse.exe",
+        "F:/eclipse/eclipse.exe"
+      ]
     },
     {
       "id": "wps",
@@ -58,7 +63,7 @@
       "notes": "WPS Writer keeps the document text out of UIA, so every read here goes through the pixels (`ocr`) or a screenshot. Verified on the lab6 report: 24 pages, section headers legible at 100%.",
       "plans": {
         "open": [
-          "launch F:\\WPS\\WPS Office\\12.1.0.29690\\office6\\wps.exe | {{file}}",
+          "launch wps.exe | {{file}}",
           "wait title /\\.docx|\\.doc|文字/ 28000"
         ],
         "read-page": "read ocr",
@@ -68,7 +73,12 @@
           "sleep 400",
           "shot wps-next.png"
         ]
-      }
+      },
+      "paths": [
+        "F:/WPS/WPS Office/12.1.0.29690/office6/wps.exe",
+        "C:/Program Files/WPS Office/office6/wps.exe",
+        "C:/Program Files (x86)/WPS Office/office6/wps.exe"
+      ]
     },
     {
       "id": "edge-console",

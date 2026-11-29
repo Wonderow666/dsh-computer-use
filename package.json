@@ -1,6 +1,6 @@
 {
   "name": "dsh-computer-use",
-  "version": "0.31.0",
+  "version": "0.32.0",
   "description": "Native Windows GUI control for DeepSeek Harness: screen capture, UI Automation tree, mouse and keyboard injection, app launch and kill, all behind one `computer` tool.",
   "keywords": [
     "dsh",
@@ -56,7 +56,8 @@
     "test:upload": "node test/upload-live.mjs",
     "test:browser": "node test/browser.mjs",
     "test:type": "node test/type-live.mjs",
-    "test:session": "node test/session-live.mjs"
+    "test:session": "node test/session-live.mjs",
+    "test:expect": "node test/run-tests.mjs"
   },
   "engines": {
     "node": ">=20"

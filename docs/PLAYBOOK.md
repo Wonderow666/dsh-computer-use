@@ -313,3 +313,24 @@ Window 客户机别忘写 `shell: windows`：这样 `exec` 会走 `cmd.exe /c` +
 4. **坐标点击** —— 前三样都不支持时的兜底。点之前先 `hit` 确认那一点下面是什么。
 
 快捷键能替代鼠标的就别用鼠标：菜单项本身把答案写在右边了。
+
+### 2.34 动手前先问一句
+
+`assert` 在动作之后检查结果，`expect` 在动作之前检查前提：屏幕不对就停在原地，一个字符也不输入。往错的窗口打字是**静默**的——字确实落下了，计划继续走，直到下一次读才露馅。
+
+    expect /Open Resource|打开资源/ 6000
+    type Hello.java
+    key return
+
+超时信息会带上当时屏幕的尾段（`screen says "…"`），所以失败本身就是证据：不用再截一张图才知道当时在哪。
+
+### 2.35 改插件不用重启（HMR root）
+
+DSH 的 HMR 默认只看配置（`root: []`）。在 profile 的 `cordis.patch.yml` 里把 `root` 指向插件源码目录，保存 `lib/` 下的文件就会在约 1–2 秒内重新 apply，工具定义一起更新：
+
+    - id: hmr
+      config:
+        root:
+          - F:/Dharness/plugins
+
+引擎不需要这一步：每个动作都会重新启动 `bin/cu.exe`。新装一台机器仍然要 `dsh plugin add` + 重启一次。
