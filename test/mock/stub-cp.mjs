@@ -28,7 +28,9 @@ export const state = {
   failNext: null,
   typeVerify: null,
   // Tests flip this to simulate a locked workstation without touching anything else.
-  infoOverride: null
+  infoOverride: null,
+  inputProbe: null,
+  inputCheckOverride: null
 };
 
 export const calls = [];
@@ -71,7 +73,34 @@ function payload(cmd, o) {
         base.modals = list;
         base.modalCount = list.length;
       }
+      // The engine answers the probe inside the same launch; the stub has to say
+      // the same thing or session tests would prove nothing about the real path.
+      if (o.probe) {
+        base.input = state.inputProbe || {
+          landed: true,
+          from: { x: 800, y: 600 },
+          to: { x: 840, y: 625 }
+        };
+      }
       return base;
+    }
+    case "inputcheck": {
+      return {
+        ok: true,
+        landed: true,
+        sendInput: true,
+        from: { x: 800, y: 600 },
+        to: { x: 840, y: 625 },
+        got: { x: 840, y: 625 },
+        pointerDrifting: false,
+        inputDesktop: true,
+        locked: false,
+        lockAppRunning: false,
+        inputDesktopName: "Default",
+        integrity: "MEDIUM",
+        verdict: "input channel healthy",
+        ...(state.inputCheckOverride || {})
+      };
     }
     case "ui": {
       const items = state.ui || [

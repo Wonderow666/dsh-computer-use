@@ -427,6 +427,18 @@ static class Program
         o.Append(",\"lockAppRunning\":").Append(J.B(LockAppRunning()));
         if (desk != null) o.Append(",\"inputDesktopName\":").Append(J.S(desk));
         o.Append(",\"foreground\":").Append(WinJson(Native.GetForegroundWindow()));
+        // `info --probe` answers "can I act on it" as well as "what is there" in a
+        // single process launch: the model used to need a second call for this.
+        if (c.Has("probe"))
+        {
+            Native.POINT pf, pt; string pe;
+            bool planded = ProbeInput(out pf, out pt, out pe);
+            o.Append(",\"input\":{\"landed\":").Append(J.B(planded));
+            o.Append(",\"from\":{\"x\":").Append(pf.X).Append(",\"y\":").Append(pf.Y).Append('}');
+            o.Append(",\"to\":{\"x\":").Append(pt.X).Append(",\"y\":").Append(pt.Y).Append('}');
+            if (pe != null) o.Append(",\"error\":").Append(J.S(pe));
+            o.Append('}');
+        }
         // `info --modals` answers "can I act at all" and "is something eating my
         // clicks" in one process launch: session used to pay two spawns for it.
         if (c.Has("modals"))
@@ -1910,31 +1922,41 @@ static class Program
         if (Math.Abs(q.X - x) <= 2 && Math.Abs(q.Y - y) <= 2) return;
         throw new Exception("the pointer did not move to " + x + "," + y + " (it is at " + q.X + "," + q.Y + ") - the injected event never reached the screen" + (PointerDrifting() ? "; the pointer was moving on its own during the check (someone is using the mouse), so retry with the mouse left alone" : "") + InputDiagnosis(PidOfRoot(TargetWindow(c))));    }
 
-    static void InputCheck()
+    // One cursor nudge, read back, then put the pointer where it was. Both
+    // `inputcheck` and `info --probe` use this: it is the only witness that
+    // describes the channel rather than the lock screen.
+    static bool ProbeInput(out Native.POINT from, out Native.POINT to, out string error)
     {
-        Native.POINT p0; Native.GetCursorPos(out p0);
+        error = null;
+        Native.GetCursorPos(out from);
         int vx = Native.GetSystemMetrics(76), vy = Native.GetSystemMetrics(77);
         int vw = Math.Max(4, Native.GetSystemMetrics(78)), vh = Math.Max(4, Native.GetSystemMetrics(79));
-        int px = Math.Min(vx + vw - 2, Math.Max(vx + 1, p0.X + 40));
-        int py = Math.Min(vy + vh - 2, Math.Max(vy + 1, p0.Y + 25));
-        bool drifting = PointerDrifting();
-        bool sendOk = true;
-        string sendErr = null;
-        // A human moving the mouse at the same moment can beat us to the pixel,
-        // so try a few times before calling the channel dead.
+        to = new Native.POINT();
+        to.X = Math.Min(vx + vw - 2, Math.Max(vx + 1, from.X + 40));
+        to.Y = Math.Min(vy + vh - 2, Math.Max(vy + 1, from.Y + 25));
         bool landed = false;
         for (int attempt = 0; attempt < 3 && !landed; attempt++)
         {
-            Native.POINT a; Native.GetCursorPos(out a);
-            try { AbsMove(px, py); }
-            catch (Exception ex) { sendOk = false; sendErr = ex.Message; break; }
+            try { AbsMove(to.X, to.Y); }
+            catch (Exception ex) { error = ex.Message; break; }
             Thread.Sleep(70);
             Native.POINT p1; Native.GetCursorPos(out p1);
-            landed = Math.Abs(p1.X - px) <= 2 && Math.Abs(p1.Y - py) <= 2;
+            landed = Math.Abs(p1.X - to.X) <= 2 && Math.Abs(p1.Y - to.Y) <= 2;
             if (!landed) { Thread.Sleep(40); }
         }
+        try { AbsMove(from.X, from.Y); } catch { }
+        return landed;
+    }
+
+    static void InputCheck()
+    {
+        Native.POINT p0, target; string probeErr;
+        bool landed = ProbeInput(out p0, out target, out probeErr);
+        int px = target.X, py = target.Y;
+        bool drifting = PointerDrifting();
+        bool sendOk = probeErr == null;
+        string sendErr = probeErr;
         Native.POINT back; Native.GetCursorPos(out back);
-        try { AbsMove(p0.X, p0.Y); } catch { }
         bool inputDesktop = true;
         IntPtr d = Native.OpenInputDesktop(0, false, 0x0100);
         if (d != IntPtr.Zero) Native.CloseDesktop(d); else inputDesktop = false;

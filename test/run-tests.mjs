@@ -439,9 +439,11 @@ console.log("\n[session / ocr fallbacks]");
   const beforeCalls = cp.calls.length;
   const s = text(await t.execute({ action: "session" }, {}));
   await check("session bootstraps with one engine launch", () => {
-    // info --modals carries the dialog list, so the old second spawn is gone.
+    // info --modals --probe carries the dialog list *and* the input probe, so
+    // "can I act" costs no second process.
     eq(cp.calls.length - beforeCalls, 1);
     eq(cp.calls[cp.calls.length - 1].argv.includes("--modals"), true);
+    eq(cp.calls[cp.calls.length - 1].argv.includes("--probe"), true);
   });
   await check("session answers orientation in one call", () => {
     eq(s.ok, true);
@@ -474,10 +476,30 @@ console.log("\n[session / ocr fallbacks]");
   // of telling the model that input is dead.
   cp.state.infoOverride = { locked: true, lockAppRunning: true, inputDesktopName: "Default" };
   const sWeak = text(await t.execute({ action: "session" }, {}));
-  await check("session treats a resident LockApp as suspicion, not proof", () => {
-    eq(sWeak.lockedEvidence, "lockapp");
-    assert.ok(sWeak.hint.some((h) => /inputcheck/.test(h)), JSON.stringify(sWeak.hint));
+  await check("a landed probe outranks a resident LockApp", () => {
+    // 2026-11-19: the tool said locked while the channel was healthy. The probe
+    // is the decisive witness, so "locked" must be false and no scary hint goes out.
+    eq(sWeak.locked, false);
+    eq(sWeak.lockedEvidence, undefined);
+    eq(sWeak.input.landed, true);
     eq(sWeak.hint.some((h) => /input does nothing/.test(h)), false);
+    assert.ok(sWeak.hint.some((h) => /not locked/.test(h)), JSON.stringify(sWeak.hint));
+  });
+  cp.state.inputProbe = { landed: false, from: { x: 10, y: 10 }, to: { x: 50, y: 35 } };
+  const sBlocked = text(await t.execute({ action: "session" }, {}));
+  await check("a probe that did not land is called locked", () => {
+    eq(sBlocked.locked, true);
+    eq(sBlocked.lockedEvidence, "probe-blocked");
+    assert.ok(sBlocked.hint.some((h) => /did not land/.test(h)), JSON.stringify(sBlocked.hint));
+  });
+  cp.state.inputProbe = null;
+  cp.state.infoOverride = null;
+  const callsBeforeQuiet = cp.calls.length;
+  const sQuiet = text(await t.execute({ action: "session", probe: false }, {}));
+  await check("probe:false skips the nudge", () => {
+    eq(cp.calls.length - callsBeforeQuiet, 1);
+    eq(cp.calls[cp.calls.length - 1].argv.includes("--probe"), false);
+    eq(sQuiet.input, undefined);
   });
   cp.state.infoOverride = { locked: true, lockAppRunning: true, inputDesktopName: "LockScreen" };
   const sHard = text(await t.execute({ action: "session" }, {}));
@@ -1106,5 +1128,26 @@ console.log("\n[engine failure]");
   await check("engine stderr surfaces in the error", () => {});
 }
 
+console.log("\n[runs log]");
+{
+  const t2 = boot({});
+  await t2.execute({ action: "run", plan: "sleep 5" }, {});
+  await t2.execute({ action: "run", plan: "wait /never-there-in-the-runs-log/ 20" }, {});
+  const runsFile = path.join("artifacts/unit", "runs.jsonl");
+  const runsLines = fs.readFileSync(runsFile, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
+  await check("a successful run is logged too", () => {
+    const ok = runsLines.filter((l) => l.ok === true && l.ops.join() === "sleep");
+    assert.ok(ok.length >= 1, JSON.stringify(runsLines.slice(-3)));
+    eq(typeof ok[ok.length - 1].ms, "number");
+  });
+  await check("a failed run says where it stopped", () => {
+    const bad = runsLines.filter((l) => l.ok === false && l.stoppedAt === 1);
+    assert.ok(bad.length >= 1, JSON.stringify(runsLines.slice(-3)));
+    assert.match(bad[bad.length - 1].why || "", /never-there/);
+  });
+  await check("the log is capped at 200 lines", () => {
+    eq(runsLines.length <= 200, true);
+  });
+};
 console.log(`\n${pass} passed, ${fail} failed\n`);
 process.exit(fail ? 1 : 0);

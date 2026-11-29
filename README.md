@@ -927,6 +927,31 @@ done 9/9 in 7.2s
 五份配方因此改了两条：`wps` 的 `open` 变成 `wait title`，`eclipse` 的 `open-resource`
 变成 `wait window` → 输入 → 回车 → `wait title`（回到主窗读标题）。
 
+## 一次调用回答"现在能不能动手"（v0.31.0）
+
+以前开场要两次：`session` 告诉你 `locked`，但 `LockApp.exe` 在 Windows 11 上常驻，这条信息几乎永远是 `true`；要知道事件到底到不到屏幕，还得再跑一次 `inputcheck`。
+
+现在 `session` 在同一次引擎启动里做一次探测（指针移动 40×25，再放回原处），结论直接给出：
+
+```json
+{"ok":true,"locked":false,"lockAppRunning":true,
+ "input":{"landed":true,"from":{"x":1558,"y":897},"to":{"x":1598,"y":922}},
+ "hint":["LockApp.exe is resident but the input probe landed: the screen is not locked, go ahead"]}
+```
+
+- `locked` 只信"事件到没到屏幕"：探测落地就是 `false`，落地不了就是 `true`（`lockedEvidence` 为 `"probe-blocked"` 或 `"input-desktop"`）。
+- 运行命令的 `hint` 换成一张"按需取用"的菜单，而不是泛泛的提醒：要像素→`readtext {ocr:true}`；要按编号点→`see` 再 `clicknum N`；计划挂了→`failures`；想回看最近跑过什么→`artifacts/runs.jsonl`。
+- 探测会挪动指针 40×25 再放回；不想被打扰用 `session {probe:false}`。
+
+同一版还给"复盘"补了另一半：失败有 `artifacts/failures/`，成功没有。现在每个计划跑完都往 `artifacts/runs.jsonl` 追加一行（最多留 200 行）：
+
+```json
+{"at":"2026-11-29T09:24:03.031Z","ok":true,"profile":null,"task":null,"ops":["sleep","sleep"],"steps":2,"ms":43}
+{"at":"…","ok":false,"profile":"notepad","task":"write","ops":["type","sleep","assert"],"steps":3,"stoppedAt":3,"why":"text did not match …","dump":"…\\failures\\…"}
+```
+
+失败回答"哪里错了"，成功回答"它平时在干什么、在哪类动作上挑错招"——两份都要，才谈得上改进。
+
 ## 可视化面板：人给模型指路
 
 模型不需要"看着屏幕操作"，但**人需要看着屏幕给模型指路**。面板做四件事：按需截图 → 点一下查这个点是什么控件 → 列出可操作控件 → 记动作日志。
@@ -1065,7 +1090,7 @@ node test\console.mjs
 node test\input.mjs
 ```
 
-最近一次全量结果：`151 passed, 0 failed`；`profiles.mjs` 42 项全过（匹配语义、`profiles` 不泄漏计划正文、`state.profile` 命中/未命中、`run` 用 `profile`+`task` 自动定位窗口并解析 `{{alias}}`、未知画像/计划/窗口的报错）；`profile-live.mjs` 7 项全过（真机：`launch cmd` → profile 的 `match` 解析出 hwnd → 重放只读计划 → `readtext` 读到 400 字符，`strategy=uia`）；`targets.mjs` 38 项全过（vmrun/ssh argv、guest 真实退出码、二进制 `get` 字节一致、stdout 只留尾部）；`e2e.mjs` 观察链路 OK；`readtext.mjs` 10 项全过（控制台读到 400 字符、`waittext` 109 ms 命中提示符、`--trim` 1440×720 → 483×720 且 PNG 678 KB → 12 KB）；`plan.mjs` 9 项全过（5 步计划一次调用 108 字节 transcript、`done 5/5 in 1.2s`、失败时带上窗口尾部文本）；`panel.mjs` 27 项全过（无 token 401、目录外文件 404、`kill` 403、前缀挂载、客户端 bundle 注册 tab 与 settings section）；`console.mjs` 七步全过；`input.mjs` 两条闭环都 `MATCH`（`SendInput` 键盘与 UIA `SetValue`/`Invoke` 各自独立验证）。
+最近一次全量结果：`162 passed, 0 failed`；`profiles.mjs` 42 项全过（匹配语义、`profiles` 不泄漏计划正文、`state.profile` 命中/未命中、`run` 用 `profile`+`task` 自动定位窗口并解析 `{{alias}}`、未知画像/计划/窗口的报错）；`profile-live.mjs` 7 项全过（真机：`launch cmd` → profile 的 `match` 解析出 hwnd → 重放只读计划 → `readtext` 读到 400 字符，`strategy=uia`）；`targets.mjs` 38 项全过（vmrun/ssh argv、guest 真实退出码、二进制 `get` 字节一致、stdout 只留尾部）；`e2e.mjs` 观察链路 OK；`readtext.mjs` 10 项全过（控制台读到 400 字符、`waittext` 109 ms 命中提示符、`--trim` 1440×720 → 483×720 且 PNG 678 KB → 12 KB）；`plan.mjs` 9 项全过（5 步计划一次调用 108 字节 transcript、`done 5/5 in 1.2s`、失败时带上窗口尾部文本）；`panel.mjs` 27 项全过（无 token 401、目录外文件 404、`kill` 403、前缀挂载、客户端 bundle 注册 tab 与 settings section）；`console.mjs` 七步全过；`input.mjs` 两条闭环都 `MATCH`（`SendInput` 键盘与 UIA `SetValue`/`Invoke` 各自独立验证）。
 
 CI（`.github/workflows/ci.yml`，windows-latest）每次 push 会自动跑「编译桥 → 断言 `bin/cu.exe` 存在 → 143 项契约单测 → 38 项跨机适配单测 → 42 项画像单测」，并把编出来的 `cu.exe` 作为 artifact 上传。它只跑不抢焦点的部分，真机注入脚本 `console.mjs` / `input.mjs` / `plan.mjs` 需要人盯着，不进 CI。
 
