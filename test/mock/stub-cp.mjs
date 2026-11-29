@@ -17,6 +17,8 @@ export const state = {
   modalsQueue: null,
   readtextEmpty: false,
   staleHwnd: null,
+  // Optional: [ [windows...], [windows...] ] handed out one call at a time.
+  windowsQueue: null,
   // Tests say what a `watch` call should see: fired (default) or a timeout.
   watch: null,
   // Tests say what `ui` exposes when the default two controls are not enough.
@@ -116,8 +118,16 @@ function payload(cmd, o) {
         dpi: 144, scale: 1.5, maximized: false, minimized: false, monitors: state.monitors
       };
     }
-    case "windows":
+    case "windows": {
+      // A plan can watch the window list change: each call may hand back the
+      // next snapshot, and the last one sticks.
+      if (Array.isArray(state.windowsQueue) && state.windowsQueue.length > 1) {
+        state.windows = state.windowsQueue.shift();
+      } else if (Array.isArray(state.windowsQueue) && state.windowsQueue.length === 1) {
+        state.windows = state.windowsQueue[0];
+      }
       return { ok: true, count: state.windows.length, foreground: state.foreground, windows: state.windows };
+    }
     case "launch":
       return { ok: true, path: o.path, pid: 4242, hwnd: 999001, title: "Untitled - Notepad" };
     case "ocr":

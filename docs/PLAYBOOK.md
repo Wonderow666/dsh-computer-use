@@ -298,3 +298,11 @@ Window 客户机别忘写 `shell: windows`：这样 `exec` 会走 `cmd.exe /c` +
 - 失败先读三行：`last ok`（前面哪步是好的）、`screen`（停下时窗口上的字）、`next`（下一步该干什么）；
   细节在 `forensics` 目录里，用 `action="failures"` 列出历史。
 - `dryRun` 返回 `warnings`：窗口没开会提示（`profileMissing`），计划从不校验也会提示。先 dry-run 再真跑。
+
+### 2.32 标题和对话框：两条文本通道之外的事实
+
+- 文本读不到，不代表这个窗口没有信息：先看标题。`wait title /re/ [ms]` 轮询窗口列表，
+  不碰文本通道，冷启动 25–30s 的 WPS 也能等到。
+- 对话框是**新顶层窗口**，不是子控件。`wait window /re/ [ms]` 会等到它出现并把计划切过去；
+  之后的 `type`/`key` 打在对话框上。对话框关掉后，下一步自动退回原来的窗口。
+- 别往主窗打字指望它进对话框：owned modal 打开期间 owner 是 disabled，按键会被丢弃。

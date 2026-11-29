@@ -72,7 +72,9 @@
         # Once a profile exists, `run` can replay it and `state` names it when
         # its window is in front - the plan never mentions a hwnd.
         #
-        # profilesFile: profiles          # JSON 文件/目录（相对插件目录），内联 profiles 覆盖同名
+        # profilesFile: JSON files/dirs, relative to the plugin dir; inline
+        # profiles override same-id entries. Ships with profiles/recipes.json.
+        profilesFile: profiles
   # profiles:
         #   pt:
         #     match: { process: PacketTracer.exe, class: "Qt5*" }

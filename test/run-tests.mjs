@@ -1050,6 +1050,54 @@ console.log("\n[recipes lint and dry run]");
   });
 }
 
+console.log("\n[titles and dialogs]");
+{
+  const t = boot({});
+  const main = { hwnd: 330644, title: "Hello.java - Eclipse IDE", class: "SWT_Window0", process: "eclipse.exe", pid: 700, visible: true, foreground: true, rect: { x: 0, y: 0, w: 1200, h: 900 } };
+  const dialog = { hwnd: 1247500, title: "Open Resource", class: "#32770", process: "eclipse.exe", pid: 700, visible: true, foreground: true, rect: { x: 300, y: 200, w: 500, h: 300 } };
+  cp.state.windows = [main];
+
+  // wait title reads the title bar, not the text channel: WPS exposes five
+  // characters of scrollbar and nothing else, but its title carries the file.
+  const titled = trans(await t.execute({ action: "run", hwnd: "330644", plan: "wait title /Hello\\.java/ 800" }, {}));
+  await check("wait title matches the title bar", () => {
+    assert.match(titled, /1 wait title \/Hello\\\.java\/ \d+ms "Hello\.java - Eclipse IDE"/);
+  });
+
+  const wrong = trans(await t.execute({ action: "run", hwnd: "330644", plan: "wait title /Photoshop/ 300" }, {}));
+  await check("wait title says what it waited for", () => {
+    assert.match(wrong, /1 wait FAILED after \d+ms: no title matches \/Photoshop\/ within 300ms/);
+    assert.match(wrong, /the title is "Hello\.java - Eclipse IDE"/);
+  });
+
+  // A dialog is a new top-level window, not a child: wait window switches the
+  // plan to it, and the steps after it type into the dialog. When the dialog
+  // closes, the same plan pops back to the window that opened it.
+  cp.calls.length = 0;
+  cp.state.windowsQueue = [[main, dialog], [main, dialog], [main], [main]];
+  const flow = trans(await t.execute({
+    action: "run",
+    hwnd: "330644",
+    plan: "wait window /Open Resource/ 3000\ntype Hello.java\nwait title /Hello/ 800\ntype done"
+  }, {}));
+  await check("wait window switches the plan to the dialog", () => {
+    assert.match(flow, /1 wait window \/Open Resource\/ \d+ms "Open Resource" hwnd 1247500/);
+  });
+  await check("the next step types into the dialog, not the main window", () => {
+    const focused = cp.calls.filter((c) => c.argv[0] === "focus").map((c) => c.argv.join(" "));
+    assert.ok(focused.some((a) => a.includes("--hwnd 1247500")), focused.join(" | "));
+    const typed = cp.calls.filter((c) => c.argv[0] === "type").map((c) => c.argv.join(" "));
+    assert.ok(typed.some((a) => a.includes("--hwnd 1247500")), typed.join(" | "));
+  });
+  await check("a closed dialog pops back to its owner instead of failing", () => {
+    assert.match(flow, /3 wait title \/Hello\/ \d+ms/);
+    assert.match(flow, /4 type 4ch/);
+    const typed = cp.calls.filter((c) => c.argv[0] === "type").map((c) => c.argv.join(" "));
+    assert.ok(typed.some((a) => a.includes("--hwnd 330644")), typed.join(" | "));
+  });
+  cp.state.windowsQueue = null;
+}
+
 console.log("\n[engine failure]");
 {
   const t = boot({ timeoutMs: 5000 });

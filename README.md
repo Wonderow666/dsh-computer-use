@@ -887,7 +887,45 @@ next: fix step 1 and rerun, or action="failures" to list what was saved
 占位符记为 `callerVars` 而不是错误——它们本来就该由调用方给。
 
 真机各跑了一遍：`edge-console` 的 `open` 3/3（0.1s）、`search` 4/4（fill → click → wait → text），
-`notepad` 的 `start` 3/3、`write` 3/3（`type … verified` + `assert` 命中）、`menu` 3/3——没有一次像素点击。
+`notepad` 的 `start` 3/3、`write` 3/3（`type … verified` + `assert` 命中）、`menu` 3/3，
+`wps` 的 `open` 2/2（标题通道；冷启动 25–30s 也够，因为 `wait title` 是轮询窗口列表而不是一次长等）——没有一次像素点击。
+
+## 标题和对话框，也是窗口（v0.30.0）
+
+文本通道只回答"这个窗口里写着什么"。有两件事它永远不回答，而它们卡住了两条真机配方：
+
+- **窗口叫什么**。WPS 打开一份 926KB 的 docx 要 25–30 秒，正文不进 UIA——主窗
+  `readtext` 只有 5 个字符（"0\n176"，滚动条和滑块的数值）。文件名只在标题栏里。
+- **什么时候冒出一个新顶层窗口**。Eclipse 的 Open Resource 是独立窗口，不是主窗的子控件；
+  owned modal 打开期间 owner 被 Windows 禁用，往主窗打字会被丢掉（`typed text did not show up`）。
+
+所以 `wait` 多了两种形态，都是轮询窗口列表，不读文本：
+
+```
+wait title /\\.docx|\\.doc|文字/ 28000      # 等标题栏
+wait window /Open Resource|打开资源/ 6000      # 等新顶层窗口，并把计划切过去
+```
+
+`wait window` 命中后会把计划的目标窗口切到新窗口（并记住原来的）；当那个窗口关掉，
+下一步会自动退回原来的窗口，而不是报"no window with hwnd"。
+
+真机（notepad 打开一个文件，全程没有一次坐标点击）：
+
+```
+1 launch notepad.exe pid 34652 hwnd 920776
+2 wait title /无标题|Notepad|行 1|Line 1/ 41ms "无标题 - Notepad"
+3 sleep 400ms
+4 key ctrl+o
+5 wait window /打开|Open|选择|Select/ 710ms "打开" hwnd 527110
+6 type 62ch verified
+7 key return
+8 wait title /\\.txt|wait-live/ 264ms "wait-live.txt - Notepad"
+9 read 82ch via uia
+done 9/9 in 7.2s
+```
+
+五份配方因此改了两条：`wps` 的 `open` 变成 `wait title`，`eclipse` 的 `open-resource`
+变成 `wait window` → 输入 → 回车 → `wait title`（回到主窗读标题）。
 
 ## 可视化面板：人给模型指路
 
