@@ -335,6 +335,13 @@ DSH 的 HMR 默认只看配置（`root: []`）。在 profile 的 `cordis.patch.y
 
 引擎不需要这一步：每个动作都会重新启动 `bin/cu.exe`。新装一台机器仍然要 `dsh plugin add` + 重启一次。
 
+## 2.38 报错要能回答"那我该怎么办"
+
+- 看到 `ElementNotAvailableException`：不要重试同一个 id，先 `ui`/`find`。
+- 看到 `covers its centre`：先 `dismiss`，再看 `modals`。
+- 看到 `is disabled`/`is read-only`：状态问题，不是定位问题。
+- 报错里带 iframe / shadow root 计数：说明普通选择器到不了那里，换通道或走坐标。
+
 ## 2.37 图会过期：平移可以，缩放不行
 
 - 只挪位置 → 插件按 `geom` 的窗口位移自动平移，返回 `shift`；看到非零就说明"你看到的是旧位置"。

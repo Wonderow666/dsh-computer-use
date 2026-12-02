@@ -566,6 +566,22 @@ read 200
 
 实测（真机）：`initialize` 回 `serverInfo.name = "dsh-computer-use"` 与版本号；`tools/list` 一个工具、schema 与插件内定义**同一个对象**；`tools/call {action:"info"}` 拿到 `ok: true, screenW: 2560`；坏 action 回 `isError`；未知工具回 -32602。`test/mcp.mjs` 15 项全绿。
 
+## 错误要说出下一句（v0.35.0）
+
+`ElementNotAvailableException` 是真话，也是废话。同一个异常背后有四种完全不同的处境，
+所以现在异常旁边会跟着一句"下一步该做什么"：
+
+| 你看到的 | 大概率是 | 下一句 |
+|---|---|---|
+| `the element is gone: the page navigated or the control was rebuilt` | 页面跳了、列表重绘了 | 重新 `ui`/`find`，拿新的 id |
+| `did not answer its accessibility request in time` | 应用忙/卡住 | 重试，或改用像素 |
+| `div#mask covers its centre` | 引导层、弹窗、遮罩 | 先 `dismiss`，或关掉对话框 |
+| `is disabled` / `is read-only` | 按钮真的点不了、字段真的改不了 | 先看状态，别硬点 |
+
+网页侧的判断在点击**之前**做（`elementFromPoint` 查遮挡、`disabled/readOnly` 查状态），
+所以被遮住的按钮不会先点下去再报错。找不到元素时，错误里还会报 iframe 与 shadow root 的数量——
+"它可能在那里面，普通选择器看不见"。
+
 ## 看得见的编号：把定位变成"第 3 个"（v0.22.0）
 
 画面类软件（画布、游戏、自绘面板）没有可读的控件树，模型只能靠坐标猜。`see` 换了个做法：先截一张图，把**能点的地方按读图顺序编上号**，再回来一份编号表；要点击时只要说 `clicknum 3`。
@@ -1229,7 +1245,7 @@ node test\console.mjs
 node test\input.mjs
 ```
 
-最近一次全量结果：`175 passed, 0 failed`；`profiles.mjs` 42 项全过（匹配语义、`profiles` 不泄漏计划正文、`state.profile` 命中/未命中、`run` 用 `profile`+`task` 自动定位窗口并解析 `{{alias}}`、未知画像/计划/窗口的报错）；`profile-live.mjs` 7 项全过（真机：`launch cmd` → profile 的 `match` 解析出 hwnd → 重放只读计划 → `readtext` 读到 400 字符，`strategy=uia`）；`targets.mjs` 38 项全过（vmrun/ssh argv、guest 真实退出码、二进制 `get` 字节一致、stdout 只留尾部）；`e2e.mjs` 观察链路 OK；`readtext.mjs` 10 项全过（控制台读到 400 字符、`waittext` 109 ms 命中提示符、`--trim` 1440×720 → 483×720 且 PNG 678 KB → 12 KB）；`plan.mjs` 9 项全过（5 步计划一次调用 108 字节 transcript、`done 5/5 in 1.2s`、失败时带上窗口尾部文本）；`panel.mjs` 27 项全过（无 token 401、目录外文件 404、`kill` 403、前缀挂载、客户端 bundle 注册 tab 与 settings section）；`console.mjs` 七步全过；`input.mjs` 两条闭环都 `MATCH`（`SendInput` 键盘与 UIA `SetValue`/`Invoke` 各自独立验证）。
+最近一次全量结果：`178 passed, 0 failed`；`profiles.mjs` 42 项全过（匹配语义、`profiles` 不泄漏计划正文、`state.profile` 命中/未命中、`run` 用 `profile`+`task` 自动定位窗口并解析 `{{alias}}`、未知画像/计划/窗口的报错）；`profile-live.mjs` 7 项全过（真机：`launch cmd` → profile 的 `match` 解析出 hwnd → 重放只读计划 → `readtext` 读到 400 字符，`strategy=uia`）；`targets.mjs` 38 项全过（vmrun/ssh argv、guest 真实退出码、二进制 `get` 字节一致、stdout 只留尾部）；`e2e.mjs` 观察链路 OK；`readtext.mjs` 10 项全过（控制台读到 400 字符、`waittext` 109 ms 命中提示符、`--trim` 1440×720 → 483×720 且 PNG 678 KB → 12 KB）；`plan.mjs` 9 项全过（5 步计划一次调用 108 字节 transcript、`done 5/5 in 1.2s`、失败时带上窗口尾部文本）；`panel.mjs` 27 项全过（无 token 401、目录外文件 404、`kill` 403、前缀挂载、客户端 bundle 注册 tab 与 settings section）；`console.mjs` 七步全过；`input.mjs` 两条闭环都 `MATCH`（`SendInput` 键盘与 UIA `SetValue`/`Invoke` 各自独立验证）。
 
 CI（`.github/workflows/ci.yml`，windows-latest）每次 push 会自动跑「编译桥 → 断言 `bin/cu.exe` 存在 → 143 项契约单测 → 38 项跨机适配单测 → 42 项画像单测」，并把编出来的 `cu.exe` 作为 artifact 上传。它只跑不抢焦点的部分，真机注入脚本 `console.mjs` / `input.mjs` / `plan.mjs` 需要人盯着，不进 CI。
 

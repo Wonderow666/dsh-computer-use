@@ -1318,5 +1318,37 @@ console.log("\n[expect before input, paths for recipes]");
   });
 }
 
+
+// ---------------------------------------------------------------------------
+// An engine exception should name a cause and a next call, not a COM name.
+
+{
+  const t4 = boot();
+  await check("a vanished element says to look it up again", async () => {
+    cp.state.invoke = { ok: false, error: "Exception: ElementNotAvailableException" };
+    const err = await t4.execute({ action: "invoke", elementPath: "0.1.2", hwnd: "8801" }, {}).then(() => null, (e) => e);
+    assert.ok(err, "expected invoke to fail");
+    assert.match(String(err.message), /the element is gone/);
+    assert.match(String(err.message), /ui\/find again/);
+    cp.state.invoke = null;
+  });
+
+  await check("a timeout says the app is busy, not that the call is invalid", async () => {
+    cp.state.invoke = { ok: false, error: "System.Runtime.InteropServices.COMException (0x80131505)" };
+    const err = await t4.execute({ action: "invoke", elementPath: "0.1.2", hwnd: "8801" }, {}).then(() => null, (e) => e);
+    assert.ok(err, "expected invoke to fail");
+    assert.match(String(err.message), /did not answer its accessibility request in time/);
+    cp.state.invoke = null;
+  });
+
+  await check("an unknown failure is passed through untouched", async () => {
+    cp.state.invoke = { ok: false, error: "something else went wrong" };
+    const err = await t4.execute({ action: "invoke", elementPath: "0.1.2", hwnd: "8801" }, {}).then(() => null, (e) => e);
+    assert.ok(err, "expected invoke to fail");
+    assert.equal(String(err.message), "something else went wrong");
+    cp.state.invoke = null;
+  });
+}
+
 console.log(`\n${pass} passed, ${fail} failed\n`);
 process.exit(fail ? 1 : 0);

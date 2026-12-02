@@ -26,6 +26,12 @@ fs.writeFileSync(page, `<!doctype html><meta charset="utf-8"><title>dsh probe</t
 <input id="f" type="file" style="margin:40px">
 <a id="dl" style="margin:40px;display:inline-block" href="#">Download report</a>
 <div id="out" style="margin:40px"></div>
+<div id="wrap" style="position:relative;margin:40px;width:240px;height:48px">
+  <button id="covered" style="width:100%;height:100%">Covered</button>
+  <div id="mask" style="position:absolute;inset:0;background:rgba(0,0,0,0.02)"></div>
+</div>
+<button id="off" style="margin:40px" disabled>Disabled action</button>
+<input id="ro" style="margin:40px;padding:8px" readonly value="fixed">
 <script>
 document.getElementById("dl").onclick = (e) => {
   e.preventDefault();
@@ -176,6 +182,15 @@ const pagePlan = await run({
 check("a plan can drive the browser", /page wait #dl/.test(pagePlan.text) && /page click BUTTON/.test(pagePlan.text), String(pagePlan.text).replace(/\n/g, " | ").slice(0, 160));
 
 const badOp = await run({ action: "browser", browser: "frobnicate" }).catch((e) => ({ error: e.message }));
+
+const covered = await run({ action: "browser", browser: "click #covered" }).catch((e) => ({ error: e.message }));
+check("a covered button names what covers it", /covers its centre/.test(String(covered.error || "")), String(covered.error || ""));
+
+const off = await run({ action: "browser", browser: "click #off" }).catch((e) => ({ error: e.message }));
+check("a disabled button says it is disabled", /is disabled/.test(String(off.error || "")), String(off.error || ""));
+
+const ro = await run({ action: "browser", browser: "fill #ro | nope" }).catch((e) => ({ error: e.message }));
+check("a read-only field refuses without pretending", /read-only/.test(String(ro.error || "")), String(ro.error || ""));
 
 check("an unknown browser command lists the known ones", /unknown browser command "frobnicate"/.test(String(badOp.error || "")), String(badOp.error || ""));
 
