@@ -335,6 +335,8 @@ DSH 的 HMR 默认只看配置（`root: []`）。在 profile 的 `cordis.patch.y
 
 引擎不需要这一步：每个动作都会重新启动 `bin/cu.exe`。新装一台机器仍然要 `dsh plugin add` + 重启一次。
 
+- `via: corner` 表示那个关闭键没有名字，是按位置认出来的：只发生在遮罩内部，不会误点主界面的按钮。
+
 ## 2.38 报错要能回答"那我该怎么办"
 
 - 看到 `ElementNotAvailableException`：不要重试同一个 id，先 `ui`/`find`。

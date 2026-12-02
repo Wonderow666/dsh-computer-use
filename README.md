@@ -566,6 +566,21 @@ read 200
 
 实测（真机）：`initialize` 回 `serverInfo.name = "dsh-computer-use"` 与版本号；`tools/list` 一个工具、schema 与插件内定义**同一个对象**；`tools/call {action:"info"}` 拿到 `ok: true, screenW: 2560`；坏 action 回 `isError`；未知工具回 -32602。`test/mcp.mjs` 15 项全绿。
 
+## 图标按钮也会关掉遮罩（v0.36.0）
+
+引导层的关闭键常常只有一个"✕"：没有文字、没有 aria-label，名字表永远匹配不上。
+于是加了一条几何兜底——**只在已经认出来的遮罩内部**，找右上角的 10–44px 小控件：
+
+```json
+{ "action": "browser", "browser": "dismiss" }
+→ { "ok": true, "count": 1, "dismissed": [{ "label": "(corner)", "tag": "button",
+     "overlay": "guide-mask", "via": "corner" }] }
+```
+
+- 只在 `[role=dialog] / .modal / .mask / .guide / .tour …` 里找，所以主界面的最大化、关闭不放宽到候选。
+- 名字优先、几何兜底；调用方从 `via` 能看出是哪一种。
+- 桌面侧的对话框（XAML/Qt 自绘）还没有这条兜底——那边的图标键仍然只能靠名字。
+
 ## 错误要说出下一句（v0.35.0）
 
 `ElementNotAvailableException` 是真话，也是废话。同一个异常背后有四种完全不同的处境，

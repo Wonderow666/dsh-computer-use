@@ -186,6 +186,13 @@ const badOp = await run({ action: "browser", browser: "frobnicate" }).catch((e) 
 const covered = await run({ action: "browser", browser: "click #covered" }).catch((e) => ({ error: e.message }));
 check("a covered button names what covers it", /covers its centre/.test(String(covered.error || "")), String(covered.error || ""));
 
+await run({ action: "browser", browser: "eval (() => { const d = document.createElement('div'); d.id = 'iconmask'; d.className = 'guide-mask'; d.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.02)'; const b = document.createElement('button'); b.id = 'iconx'; b.textContent = '\u2715'; b.style.cssText = 'position:absolute;right:14px;top:14px;width:28px;height:28px;padding:0'; b.onclick = () => d.remove(); d.appendChild(b); document.body.appendChild(d); return 'ready'; })()" });
+await new Promise((r) => setTimeout(r, 120));
+const icon = await run({ action: "browser", browser: "dismiss" }).catch((e) => ({ error: e.message }));
+check("an icon-only close is found by its corner", Number(icon.count) >= 1 && /corner/.test(JSON.stringify(icon)), JSON.stringify(icon).slice(0, 200));
+const layer = await run({ action: "browser", browser: "eval document.getElementById('iconmask') ? 'still' : 'gone'" });
+check("the icon-only layer is gone", /gone/.test(JSON.stringify(layer)), JSON.stringify(layer).slice(0, 120));
+
 const off = await run({ action: "browser", browser: "click #off" }).catch((e) => ({ error: e.message }));
 check("a disabled button says it is disabled", /is disabled/.test(String(off.error || "")), String(off.error || ""));
 
