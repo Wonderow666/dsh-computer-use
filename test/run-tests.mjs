@@ -1250,5 +1250,73 @@ console.log("\n[expect before input, paths for recipes]");
   });
 }
 
+
+// ---------------------------------------------------------------------------
+// A picture is coordinates frozen in time. If the window moved, shift them; if
+// it resized, refuse - a click a few controls away is worse than no click.
+
+{
+  const t2 = boot();
+  // Other sections replace the window list; this section owns its own fixture.
+  cp.state.windows = cp.state.windows.filter((w) => String(w.hwnd) !== "999001");
+  const notepad = {
+    hwnd: 999001, title: "Untitled - Notepad", class: "Notepad", process: "notepad.exe",
+    pid: 4242, visible: true, foreground: false, rect: { x: 40, y: 40, w: 900, h: 700 }
+  };
+  cp.state.windows.push(notepad);
+
+  await check("a moved window shifts the picture coordinates", async () => {
+    notepad.rect = { x: 40, y: 40, w: 900, h: 700 };
+    await t2.execute({ action: "screenshot", hwnd: "999001", maxw: 1600 }, {});
+    notepad.rect = { x: 140, y: 90, w: 900, h: 700 };
+    const res = await t2.execute({ action: "click", hwnd: "999001", imgx: 100, imgy: 50 }, {});
+    const out = text(res);
+    assert.equal(out.shift.dx, 100);
+    assert.equal(out.shift.dy, 50);
+    const click = cp.calls.filter((c) => c.argv[0] === "click").pop();
+    assert.deepEqual(click.argv.slice(0, 5), ["click", "--x", "260", "--y", "130"]);
+  });
+
+  await check("a resized window refuses the picture coordinates", async () => {
+    notepad.rect = { x: 140, y: 90, w: 1000, h: 700 };
+    const got2 = await t2.execute({ action: "click", hwnd: "999001", imgx: 10, imgy: 10 }, {}).then((v) => ({ v }), (e) => ({ e }));
+    if (process.env.DBG0340) console.error("DBG resized:", JSON.stringify(got2).slice(0, 400));
+    const err = got2.e || null;
+    assert.ok(err, "expected a click on a resized window to be refused");
+    assert.match(String(err.message), /changed size since the picture/);
+    notepad.rect = { x: 40, y: 40, w: 900, h: 700 };
+  });
+
+  await check("the same picture clicked twice is the same click", async () => {
+    await t2.execute({ action: "screenshot", hwnd: "999001", maxw: 1600 }, {});
+    const before = cp.calls.length;
+    await t2.execute({ action: "click", hwnd: "999001", imgx: 20, imgy: 20 }, {});
+    const click = cp.calls.slice(before).find((c) => c.argv[0] === "click");
+    assert.deepEqual(click.argv.slice(0, 5), ["click", "--x", "32", "--y", "32"]);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Tesseract is slow and the same screen is the same question: pay once.
+
+{
+  const t3 = boot();
+  await check("a repeated ocr on an unchanged screen is cached", async () => {
+    cp.state.ocrFrame = "cache-test-" + Date.now();
+    const first = text(await t3.execute({ action: "ocr", hwnd: "999001" }, {}));
+    assert.equal(first.cached, undefined);
+    const second = text(await t3.execute({ action: "ocr", hwnd: "999001" }, {}));
+    assert.equal(second.cached, true);
+    assert.equal(second.text, first.text);
+  });
+
+  await check("a different screen is a different question", async () => {
+    cp.state.ocrFrame = "cache-second-" + Date.now();
+    const third = text(await t3.execute({ action: "ocr", hwnd: "999001" }, {}));
+    assert.equal(third.cached, undefined);
+    cp.state.ocrFrame = null;
+  });
+}
+
 console.log(`\n${pass} passed, ${fail} failed\n`);
 process.exit(fail ? 1 : 0);

@@ -1,5 +1,17 @@
 // Fake `spawn`: records argv, emits a canned JSON line, never starts a process.
 import { EventEmitter } from "node:events";
+import fs from "node:fs";
+
+// The frame bytes an ocr call would have captured: two different screens are
+// two different files, the same screen is byte-identical - which is the whole
+// point of caching by hash.
+function writeFrame(p) {
+  if (!p) return;
+  try {
+    fs.mkdirSync(p.slice(0, p.lastIndexOf("\\")), { recursive: true });
+    fs.writeFileSync(p, "frame:" + (state.ocrFrame || "default"), "binary");
+  } catch { /* a stub without a disk still answers */ }
+}
 
 export const state = {
   foreground: {
@@ -154,6 +166,7 @@ function payload(cmd, o) {
       return {
         ok: true, hwnd: w.hwnd, title: w.title, class: w.class, pid: w.pid,
         rect: w.rect,
+        window: w.rect, // the engine reports this; pictures rely on it
         client: { x: 0, y: 0, w: w.rect.w, h: w.rect.h - 39 },
         clientOrigin: { x: w.rect.x, y: w.rect.y + 39 },
         dpi: 144, scale: 1.5, maximized: false, minimized: false, monitors: state.monitors
@@ -172,6 +185,7 @@ function payload(cmd, o) {
     case "launch":
       return { ok: true, path: o.path, pid: 4242, hwnd: 999001, title: "Untitled - Notepad" };
     case "ocr":
+      writeFrame(o.keep);
       return {
         ok: true, text: "RA# show ip route", chars: 18, ms: 7,
         region: { x: 0, y: 0, w: 800, h: 600 },

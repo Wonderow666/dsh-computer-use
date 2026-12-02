@@ -627,6 +627,29 @@ until /已保存|Saved/ 8000 key ctrl+s
 
 最后一条：控件 `invoke` 失败现在会**带着原因**回退到真实点击（`{"how":"click","invokeFailed":"ElementNotAvailableException…"}`）。虚拟列表回收元素时矩形仍然是对的——失败是事实，不该被吞掉。
 
+## 图片会过期，函数也会（v0.34.0）
+
+一张截图里的像素对应的是**那一刻**的屏幕。窗口挪走以后，那个点就不在原来的位置了；
+窗口缩放过以后，那个点对应的控件可能已经换了。两种情况的答案不一样：
+
+```json
+{ "action": "click", "hwnd": "526420", "imgx": 100, "imgy": 50 }
+→ { "ok": true, "x": 260, "y": 130, "shift": { "dx": 100, "dy": 50 } }
+→ { "ok": false, "error": "the window changed size since the picture (900x700 -> 1000x700): its pixels no longer point where they did; take a new screenshot" }
+```
+
+- 挪动：按窗口左上角的新位置平移，返回 `shift`，所以模型能看见"这不是原来的坐标"。
+- 缩放：拒绝，并要求重拍。点到一个差 100 像素的按钮比不点更糟。
+- 同一规则也用在 `clicknum`（编号图的 sidecar 现在带 `wx/wy/ww/wh`）。
+
+**OCR 结果按帧缓存**：同一张画面问第二遍 tesseract 是浪费。插件把抓到的 PNG 按 sha1 记住，
+命中就直接返回文本（`cached: true`），只留最近 200 条，图片立即删除。注意它只对**逐字节相同**的帧命中——
+有闪烁光标的编辑框几乎每次都是新帧；静态的控制台、图形界面、VM 画面才真正省时间。
+
+**遮罩现在走 shadow DOM 和同源 iframe**：`browser="dismiss"` 会先收集 `document`、每个
+`shadowRoot`、每个同源 `iframe.contentDocument`，再在里面找"关闭 / 我知道了 / 跳过 / close"。
+返回里的 `frames` 就是走过的根数量。顺带修掉了名字表里的一处编码损坏——之前中文按钮名根本匹配不上。
+
 ## 浏览器：用名字，不用坐标（v0.24.0）
 
 网页控制台是桌面控制最不划算的地方：DOM 里每个按钮都有名字，屏幕上它们只是一堆像素。改一个窗口大小，昨天的坐标就全废了；而 `button[data-testid=create]` 明天还在。
@@ -1206,7 +1229,7 @@ node test\console.mjs
 node test\input.mjs
 ```
 
-最近一次全量结果：`170 passed, 0 failed`；`profiles.mjs` 42 项全过（匹配语义、`profiles` 不泄漏计划正文、`state.profile` 命中/未命中、`run` 用 `profile`+`task` 自动定位窗口并解析 `{{alias}}`、未知画像/计划/窗口的报错）；`profile-live.mjs` 7 项全过（真机：`launch cmd` → profile 的 `match` 解析出 hwnd → 重放只读计划 → `readtext` 读到 400 字符，`strategy=uia`）；`targets.mjs` 38 项全过（vmrun/ssh argv、guest 真实退出码、二进制 `get` 字节一致、stdout 只留尾部）；`e2e.mjs` 观察链路 OK；`readtext.mjs` 10 项全过（控制台读到 400 字符、`waittext` 109 ms 命中提示符、`--trim` 1440×720 → 483×720 且 PNG 678 KB → 12 KB）；`plan.mjs` 9 项全过（5 步计划一次调用 108 字节 transcript、`done 5/5 in 1.2s`、失败时带上窗口尾部文本）；`panel.mjs` 27 项全过（无 token 401、目录外文件 404、`kill` 403、前缀挂载、客户端 bundle 注册 tab 与 settings section）；`console.mjs` 七步全过；`input.mjs` 两条闭环都 `MATCH`（`SendInput` 键盘与 UIA `SetValue`/`Invoke` 各自独立验证）。
+最近一次全量结果：`175 passed, 0 failed`；`profiles.mjs` 42 项全过（匹配语义、`profiles` 不泄漏计划正文、`state.profile` 命中/未命中、`run` 用 `profile`+`task` 自动定位窗口并解析 `{{alias}}`、未知画像/计划/窗口的报错）；`profile-live.mjs` 7 项全过（真机：`launch cmd` → profile 的 `match` 解析出 hwnd → 重放只读计划 → `readtext` 读到 400 字符，`strategy=uia`）；`targets.mjs` 38 项全过（vmrun/ssh argv、guest 真实退出码、二进制 `get` 字节一致、stdout 只留尾部）；`e2e.mjs` 观察链路 OK；`readtext.mjs` 10 项全过（控制台读到 400 字符、`waittext` 109 ms 命中提示符、`--trim` 1440×720 → 483×720 且 PNG 678 KB → 12 KB）；`plan.mjs` 9 项全过（5 步计划一次调用 108 字节 transcript、`done 5/5 in 1.2s`、失败时带上窗口尾部文本）；`panel.mjs` 27 项全过（无 token 401、目录外文件 404、`kill` 403、前缀挂载、客户端 bundle 注册 tab 与 settings section）；`console.mjs` 七步全过；`input.mjs` 两条闭环都 `MATCH`（`SendInput` 键盘与 UIA `SetValue`/`Invoke` 各自独立验证）。
 
 CI（`.github/workflows/ci.yml`，windows-latest）每次 push 会自动跑「编译桥 → 断言 `bin/cu.exe` 存在 → 143 项契约单测 → 38 项跨机适配单测 → 42 项画像单测」，并把编出来的 `cu.exe` 作为 artifact 上传。它只跑不抢焦点的部分，真机注入脚本 `console.mjs` / `input.mjs` / `plan.mjs` 需要人盯着，不进 CI。
 
