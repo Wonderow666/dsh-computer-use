@@ -127,6 +127,18 @@ function payload(cmd, o) {
         appeared: []
       };
     }
+    case "dismiss":
+      // The engine clicks guide buttons; here it only has to prove which ones
+      // were found, and that --dry means "list, do not click".
+      return {
+        ok: true,
+        count: o.dry ? 0 : 1,
+        dismissed: o.dry ? [] : [{ hwnd: 8801, window: "Tour", role: "Button", name: "Got it", how: "invoke" }],
+        scanned: 20,
+        skippedCaption: 1,
+        dry: !!o.dry,
+        ...(state.dismissOverride || {})
+      };
     case "modals":
       // A test may queue the sequence of dialog lists it wants to see: the first
       // call shows the dialog, the calls after the Enter show it is gone.

@@ -334,3 +334,14 @@ DSH 的 HMR 默认只看配置（`root: []`）。在 profile 的 `cordis.patch.y
           - F:/Dharness/plugins
 
 引擎不需要这一步：每个动作都会重新启动 `bin/cu.exe`。新装一台机器仍然要 `dsh plugin add` + 重启一次。
+
+### 2.36 遮罩不是对话框，它有自己的开关
+
+页面变暗、点哪都没反应、`modals` 又是 0：这是引导层，不是对话框。
+
+1. 网页上的：`browser="dismiss"`（先 `dismiss dry` 看它要关什么）。
+2. 桌面弹层：`action=dismiss`（`dryRun:true` 只列出候选）。
+3. 判断按钮能不能点：`ui` 的 `enabled`；判断勾没勾：`checked`。
+4. 两个 `dismiss` 都只认"关闭/我知道了/跳过/Got it"这类名字，不会替你按"确定"。
+
+清不掉时再截图：遮罩可能只是一个 div，桌面 UIA 看不见它，而浏览器通道看得见。

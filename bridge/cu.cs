@@ -269,6 +269,7 @@ static class Program
             case "hover": Hover(c); break;
             case "geom": Geom(c); break;
             case "modals": Modals(c); break;
+        case "dismiss": Dismiss(c); break;
             case "watch": Watch(c); break;
                 case "readtext": ReadText(c); break;
                 case "waittext": WaitText(c); break;
@@ -1383,6 +1384,24 @@ static class Program
         return false;
     }
 
+    // Checked/selected are the states a click is supposed to change; without them
+    // a model clicks a checkbox that is already on, or a row that is already current.
+    static readonly HashSet<string> StateRoles = new HashSet<string> { "CheckBox", "RadioButton", "MenuItem", "MenuItem2", "TabItem", "ListItem", "TreeItem", "DataItem", "Slider" };
+
+    static void AppendState(AutomationElement el, string role, StringBuilder b)
+    {
+        if (!StateRoles.Contains(role)) return;
+        try
+        {
+            object pat;
+            if (el.TryGetCurrentPattern(TogglePattern.Pattern, out pat))
+                b.Append(",\"checked\":").Append(J.B(((TogglePattern)pat).Current.ToggleState == ToggleState.On));
+            else if (el.TryGetCurrentPattern(SelectionItemPattern.Pattern, out pat))
+                b.Append(",\"selected\":").Append(J.B(((SelectionItemPattern)pat).Current.IsSelected));
+        }
+        catch { }
+    }
+
     static void UiAdd(AutomationElement el, string id, int depth, int maxDepth, UiCtx ctx)
     {
         TreeWalker w = TreeWalker.ControlViewWalker;
@@ -1421,7 +1440,8 @@ static class Program
                 if (name.Length > 0) ctx.B.Append(",\"name\":").Append(J.S(name));
                 if (value.Length > 0 && value != name) ctx.B.Append(",\"value\":").Append(J.S(value.Length > 60 ? value.Substring(0, 60) + "\u2026" : value));
                 ctx.B.Append(",\"rect\":").Append(RectOf(el));
-                if (!cur.IsEnabled) ctx.B.Append(",\"disabled\":true");
+                ctx.B.Append(",\"enabled\":").Append(J.B(cur.IsEnabled));
+                AppendState(el, ct, ctx.B);
                 ctx.B.Append('}');
             }
         }
@@ -2156,6 +2176,127 @@ static class Program
         o.Append(",\"note\":").Append(J.S(n == 0
             ? "no dialog-like or disabled windows; if the application ignores input anyway, look at the window's own state (maximized? wrong monitor?) before blaming the application"
             : "close or answer these dialogs first - while an owned dialog is up, the owner window is disabled and every click or keystroke aimed at it is discarded"));
+        o.Append('}');
+        Emit(o.ToString());
+    }
+
+    // A guide overlay, a cookie bar, a "what's new" banner: what they have in
+    // common is a button whose name is one of a handful of apologies. We only
+    // click those names, never 确定/下一步/取消, and never the window's own
+    // caption button (a Button named 关闭 that sits in the title bar).
+    static readonly Regex DismissNameRe = new Regex(
+        "^(关闭|关闭提示|关闭引导|我知道了|知道了|跳过|跳过引导|下次再说|稍后再说|稍后|不再提示|不用了|got it|close|dismiss|skip|not now|maybe later|no thanks)$",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    static readonly Regex DismissTitleRe = new Regex(
+        "(引导|提示|通知|公告|更新|新功能|欢迎|tour|guide|what's new|welcome|notice|tip)",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    static void Dismiss(Cmd c)
+    {
+        bool dry = c.Has("dry");
+        IntPtr only = TargetWindow(c);
+        List<IntPtr> targets = new List<IntPtr>();
+        if (only != IntPtr.Zero) targets.Add(only);
+        else
+        {
+            IntPtr fg = Native.GetForegroundWindow();
+            if (fg != IntPtr.Zero) targets.Add(fg);
+            Native.EnumWindows(delegate(IntPtr h, IntPtr lp)
+            {
+                if (h == fg || !Native.IsWindowVisible(h)) return true;
+                string cls = ClassOf(h);
+                string title = WindowTitle(h);
+                bool dialog = string.Equals(cls, "#32770", StringComparison.OrdinalIgnoreCase);
+                if (dialog || DismissTitleRe.IsMatch(title)) targets.Add(h);
+                return true;
+            }, IntPtr.Zero);
+        }
+
+        StringBuilder hits = new StringBuilder();
+        int count = 0, scanned = 0, skipped = 0;
+        foreach (IntPtr h in targets)
+        {
+            if (count >= 4) break;
+            if (!Native.IsWindowVisible(h)) continue;
+            string wt = WindowTitle(h);
+            Native.RECT wr; Native.GetWindowRect(h, out wr);
+            AutomationElement root = null;
+            AutomationElementCollection all = null;
+            try { root = AutomationElement.FromHandle(h); } catch { }
+            if (root == null) continue;
+            try { all = root.FindAll(TreeScope.Descendants, Condition.TrueCondition); } catch { }
+            if (all == null) continue;
+            foreach (AutomationElement el in all)
+            {
+                if (count >= 4 || ++scanned > 700) break;
+                string role, nm, how = "";
+                bool enabled, offscreen;
+                System.Windows.Rect r;
+                try
+                {
+                    AutomationElement.AutomationElementInformation cur = el.Current;
+                    role = cur.ControlType == null ? "" : cur.ControlType.ProgrammaticName.Replace("ControlType.", "");
+                    nm = Safe(cur.Name).Trim();
+                    enabled = cur.IsEnabled;
+                    offscreen = cur.IsOffscreen;
+                    r = cur.BoundingRectangle;
+                }
+                catch { continue; }
+                if (!enabled || offscreen) continue;
+                if (role != "Button" && role != "MenuItem" && role != "SplitButton" && role != "Hyperlink") continue;
+                if (nm.Length == 0 || nm.Length > 24) continue;
+                if (!DismissNameRe.IsMatch(nm)) continue;
+                if (r.Width < 8 || r.Height < 8) continue;
+                if (role == "Button" && r.Y - wr.Top < 60 && wr.Right - (r.X + r.Width) < 120) { skipped++; continue; }
+                if (dry) how = "would-invoke";
+                else
+                {
+                    object pat;
+                    try
+                    {
+                        if (el.TryGetCurrentPattern(InvokePattern.Pattern, out pat))
+                        {
+                            ((InvokePattern)pat).Invoke();
+                            how = "invoke";
+                        }
+                    }
+                    catch { }
+                    if (how.Length == 0)
+                    {
+                        try
+                        {
+                            AbsMove((int)(r.X + r.Width / 2), (int)(r.Y + r.Height / 2));
+                            Thread.Sleep(40);
+                            SendMouse(Native.MOUSEEVENTF_LEFTDOWN, 0, 0, 0);
+                            Thread.Sleep(20);
+                            SendMouse(Native.MOUSEEVENTF_LEFTUP, 0, 0, 0);
+                            how = "click-center";
+                        }
+                        catch { }
+                    }
+                    if (how.Length == 0) continue;
+                    Thread.Sleep(140);
+                }
+                if (count > 0) hits.Append(',');
+                hits.Append("{\"hwnd\":").Append(h.ToInt64());
+                hits.Append(",\"window\":").Append(J.S(wt));
+                hits.Append(",\"role\":").Append(J.S(role));
+                hits.Append(",\"name\":").Append(J.S(nm));
+                hits.Append(",\"how\":").Append(J.S(how));
+                hits.Append('}');
+                count++;
+            }
+        }
+
+        StringBuilder o = new StringBuilder();
+        o.Append("{\"ok\":true,\"count\":").Append(count);
+        o.Append(",\"dismissed\":[").Append(hits.ToString()).Append(']');
+        o.Append(",\"scanned\":").Append(scanned);
+        o.Append(",\"skippedCaption\":").Append(skipped);
+        o.Append(",\"dry\":").Append(J.B(dry));
+        if (count == 0)
+            o.Append(",\"hint\":\"nothing on screen looked like a guide button; if clicks still go nowhere, list dialogs (modals --all) or take a screenshot - the blocker may be a single element inside the page (desktop UIA cannot see it; the browser action can)\"").Append("");
         o.Append('}');
         Emit(o.ToString());
     }

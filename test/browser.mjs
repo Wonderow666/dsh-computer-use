@@ -36,6 +36,24 @@ document.getElementById("dl").onclick = (e) => {
   document.body.appendChild(a);
   a.click();
 };
+window.showTour = () => {
+  const d = document.createElement("div");
+  d.id = "tour";
+  d.className = "guide-mask";
+  d.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:9999";
+  const card = document.createElement("div");
+  card.className = "tour-card";
+  card.style.cssText = "background:#fff;padding:24px";
+  const x = document.createElement("button");
+  x.id = "tour-x";
+  x.setAttribute("aria-label", "close");
+  x.textContent = "close";
+  card.appendChild(x);
+  d.appendChild(card);
+  d.addEventListener("click", (e) => { if (e.target.id === "tour-x") d.remove(); });
+  document.body.appendChild(d);
+  return "shown";
+};
 </script>
 </body>`, "utf8");
 const uploadFile = path.join(tmp, "report.csv");
@@ -119,6 +137,31 @@ for (let i = 0; i < 40 && !landed.length; i++) {
   landed = fs.existsSync(dlDir) ? fs.readdirSync(dlDir).filter((f) => !f.endsWith(".crdownload")) : [];
 }
 check("a download lands in the directory we chose, under its own name", landed.includes("report.csv"), JSON.stringify(landed));
+
+// A guide overlay is the other way a page eats clicks: it is not a dialog, so
+// nothing reports it, and the only way out is a small button named 关闭.
+const built = `(() => {
+  const old = document.getElementById("tour");
+  if (old) old.remove();
+  const d = document.createElement("div");
+  d.id = "tour";
+  d.className = "guide-mask";
+  d.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999";
+  const b = document.createElement("button");
+  b.id = "tour-x";
+  b.setAttribute("aria-label", "close");
+  b.textContent = "close";
+  d.appendChild(b);
+  d.addEventListener("click", (e) => { if (e.target.id === "tour-x") d.remove(); });
+  document.body.appendChild(d);
+  return "shown";
+})()`;
+const shown = await run({ action: "browser", browser: "eval " + built });
+check("a guide overlay is on the page", shown.value === "shown", String(shown.value));
+const dis = await run({ action: "browser", browser: "dismiss" });
+check("dismiss closes a guide overlay", dis.count === 1 && dis.dismissed[0].label === "close", JSON.stringify(dis.dismissed || {}));
+const gone = await run({ action: "browser", browser: "eval !!document.getElementById('tour')" });
+check("the overlay is gone", gone.value === false, String(gone.value));
 
 // The same web flow, written as a plan: this is what makes it replayable.
 const pagePlan = await run({

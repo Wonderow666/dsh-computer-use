@@ -52,7 +52,7 @@ dsh plugin --profile desktop add link:F:\path\to\dsh-computer-use
 
 重启后模型侧多出一个 `computer` 工具。插件配置在 `cordis.patch.yml`（`blockedProcesses`、`refuseFullscreenForeground`、`allowProcessControl`、`timeoutMs`、`enginePath`、`artifactsDir`），profile 自己的 `cordis.patch.yml` 可以按 id 覆盖这些字段。
 
-## 工具面（单一 `computer`，41 个 action）
+## 工具面（单一 `computer`，42 个 action）
 
 | 类别 | action | 返回 |
 | --- | --- | --- |
@@ -682,7 +682,7 @@ click     → 页面触发 report.csv
 poll      → [ 'report.csv' ]   （guid 已被改名）
 ```
 
-顺带一句边界：浏览器能做的是"网页里的事"。系统弹窗、原生安装器、桌面软件，仍然归 `computer` 的其余 41 个 action。
+顺带一句边界：浏览器能做的是"网页里的事"。系统弹窗、原生安装器、桌面软件，仍然归 `computer` 的其余 42 个 action。
 
 ## 网页动作也能写进计划（v0.25.0）
 
@@ -1011,6 +1011,38 @@ next: fix step 1 and rerun, or action="failures" to list what was saved
 
 schema 同时收了油门：`node tools/schema-cost.mjs` 现在有预算（默认 11,000 字符/请求，`DSH_COMPUTER_USE_SCHEMA_BUDGET` 可调），超了就以非零退出，并在最长项里指名道姓。本次从 11,601 收到 **10,938**。
 
+## 看得见的状态，关得掉的遮罩（v0.33.0）
+
+`ui` / `find` 的每一项现在都带 `enabled`；复选框、单选、菜单项、标签页、列表项、滑块还带 `checked` 或 `selected`：
+
+```json
+{"role":"CheckBox","name":"同意协议","enabled":true,"checked":false}
+{"role":"Button","name":"创建","enabled":false}
+```
+
+判断"这个能不能点"看 `enabled`，不要再靠像素颜色猜。`checked` 只在真正有勾选状态的角色上出现，普通按钮不会带一个无意义的 `false`。
+
+引导层是另一类阻塞：它不是对话框，`modals` 看不到，桌面 UIA 也可能只看到一层整齐的控件。新增两个 `dismiss`：
+
+| 场景 | 调用 |
+|---|---|
+| 桌面弹层 | `computer action=dismiss`（`dryRun:true` 只看不点） |
+| 网页引导/遮罩 | `computer action=browser browser="dismiss"`（`dismiss dry` 只看不点） |
+
+桌面版只点"道歉按钮"：关闭 / 我知道了 / 跳过 / 下次再说 / Got it / Skip / Not now；**不点** 确定 / 下一步 / 取消，也不点标题栏那个"关闭"（那会关掉整个应用）。每次最多点 4 个，并告诉你点了谁：
+
+```json
+{"ok":true,"count":1,"dismissed":[{"window":"Tour","role":"Button","name":"Got it","how":"invoke"}],"scanned":37,"skippedCaption":1,"dry":false}
+```
+
+网页版在 modal / mask / tour / drawer 这类容器里按名字找关闭按钮；容器里没有，就在可见按钮里按名字找，最多三个。
+
+```json
+{"count":1,"dismissed":[{"label":"close","tag":"button","overlay":"guide-mask"}]}
+```
+
+`dismiss` 也能写进计划：它是一步，计划行记成 `1 dismiss 1 overlay (Got it)`。
+
 ## 一次调用回答"现在能不能动手"（v0.31.0）
 
 以前开场要两次：`session` 告诉你 `locked`，但 `LockApp.exe` 在 Windows 11 上常驻，这条信息几乎永远是 `true`；要知道事件到底到不到屏幕，还得再跑一次 `inputcheck`。
@@ -1174,7 +1206,7 @@ node test\console.mjs
 node test\input.mjs
 ```
 
-最近一次全量结果：`166 passed, 0 failed`；`profiles.mjs` 42 项全过（匹配语义、`profiles` 不泄漏计划正文、`state.profile` 命中/未命中、`run` 用 `profile`+`task` 自动定位窗口并解析 `{{alias}}`、未知画像/计划/窗口的报错）；`profile-live.mjs` 7 项全过（真机：`launch cmd` → profile 的 `match` 解析出 hwnd → 重放只读计划 → `readtext` 读到 400 字符，`strategy=uia`）；`targets.mjs` 38 项全过（vmrun/ssh argv、guest 真实退出码、二进制 `get` 字节一致、stdout 只留尾部）；`e2e.mjs` 观察链路 OK；`readtext.mjs` 10 项全过（控制台读到 400 字符、`waittext` 109 ms 命中提示符、`--trim` 1440×720 → 483×720 且 PNG 678 KB → 12 KB）；`plan.mjs` 9 项全过（5 步计划一次调用 108 字节 transcript、`done 5/5 in 1.2s`、失败时带上窗口尾部文本）；`panel.mjs` 27 项全过（无 token 401、目录外文件 404、`kill` 403、前缀挂载、客户端 bundle 注册 tab 与 settings section）；`console.mjs` 七步全过；`input.mjs` 两条闭环都 `MATCH`（`SendInput` 键盘与 UIA `SetValue`/`Invoke` 各自独立验证）。
+最近一次全量结果：`170 passed, 0 failed`；`profiles.mjs` 42 项全过（匹配语义、`profiles` 不泄漏计划正文、`state.profile` 命中/未命中、`run` 用 `profile`+`task` 自动定位窗口并解析 `{{alias}}`、未知画像/计划/窗口的报错）；`profile-live.mjs` 7 项全过（真机：`launch cmd` → profile 的 `match` 解析出 hwnd → 重放只读计划 → `readtext` 读到 400 字符，`strategy=uia`）；`targets.mjs` 38 项全过（vmrun/ssh argv、guest 真实退出码、二进制 `get` 字节一致、stdout 只留尾部）；`e2e.mjs` 观察链路 OK；`readtext.mjs` 10 项全过（控制台读到 400 字符、`waittext` 109 ms 命中提示符、`--trim` 1440×720 → 483×720 且 PNG 678 KB → 12 KB）；`plan.mjs` 9 项全过（5 步计划一次调用 108 字节 transcript、`done 5/5 in 1.2s`、失败时带上窗口尾部文本）；`panel.mjs` 27 项全过（无 token 401、目录外文件 404、`kill` 403、前缀挂载、客户端 bundle 注册 tab 与 settings section）；`console.mjs` 七步全过；`input.mjs` 两条闭环都 `MATCH`（`SendInput` 键盘与 UIA `SetValue`/`Invoke` 各自独立验证）。
 
 CI（`.github/workflows/ci.yml`，windows-latest）每次 push 会自动跑「编译桥 → 断言 `bin/cu.exe` 存在 → 143 项契约单测 → 38 项跨机适配单测 → 42 项画像单测」，并把编出来的 `cu.exe` 作为 artifact 上传。它只跑不抢焦点的部分，真机注入脚本 `console.mjs` / `input.mjs` / `plan.mjs` 需要人盯着，不进 CI。
 

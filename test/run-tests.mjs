@@ -1217,5 +1217,38 @@ console.log("\n[expect before input, paths for recipes]");
   });
 }
 
+// --- overlays and element state -------------------------------------------
+{
+  const t = boot({});
+  cp.state.dismissOverride = null;
+  const r = await t.execute({ action: "dismiss", hwnd: "8801" }, {});
+  const got = text(r);
+  await check("dismiss lists what it closed", () => {
+    assert.equal(got.count, 1);
+    assert.equal(got.dismissed[0].name, "Got it");
+  });
+  await check("dismiss passes the window and can be a dry run", async () => {
+    assert.deepEqual(callOf("dismiss")[0].argv, ["dismiss", "--hwnd", "8801"]);
+    await t.execute({ action: "dismiss", dryRun: true }, {});
+    assert.deepEqual(callOf("dismiss")[1].argv, ["dismiss", "--dry"]);
+  });
+  await check("a plan can clear a guide overlay", async () => {
+    const plan = await t.execute({ action: "run", hwnd: "8801", plan: "dismiss\nread 40" }, {});
+    const out = trans(plan);
+    assert.match(out, /1 dismiss 1 overlay \(Got it\)/);
+  });
+  await check("ui items say whether they are enabled, checked or selected", async () => {
+    cp.state.ui = [
+      { id: "0.1", role: "Button", name: "Create", enabled: false, rect: { x: 1, y: 2, w: 60, h: 20 } },
+      { id: "0.2", role: "CheckBox", name: "Agree", enabled: true, checked: true, rect: { x: 1, y: 30, w: 60, h: 20 } }
+    ];
+    const res = await t.execute({ action: "ui", hwnd: "8801" }, {});
+    const items = text(res);
+    assert.equal(items.items[0].enabled, false);
+    assert.equal(items.items[1].checked, true);
+    cp.state.ui = null;
+  });
+}
+
 console.log(`\n${pass} passed, ${fail} failed\n`);
 process.exit(fail ? 1 : 0);
