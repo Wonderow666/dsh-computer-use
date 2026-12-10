@@ -352,6 +352,29 @@ DSH 的 HMR 默认只看配置（`root: []`）。在 profile 的 `cordis.patch.y
 - OCR 的缓存键是帧的 sha1：静态画面第二次几乎免费，有光标闪烁的编辑框基本不命中。
 - 遮罩在 shadow DOM / iframe 里也要找：`browser="dismiss"` 已经会走进去，返回的 `frames` 是证据。
 
+### 2.37 把一台 VMware 客户机接进来
+
+客户机里要的往往只是一行输出。target 配好之后：
+
+```yaml
+targets:
+  rhel8:
+    type: vmware
+    vmrun: 'D:\LINUX666\vmrun.exe'
+    vmx: 'D:\LINUX666\LIN666\Red Hat Enterprise Linux 8 64 位.vmx'
+    user: root
+    password: '123456'
+    shell: posix
+```
+
+```
+exec { target: "rhel8", command: "uname -r" }        → 4.18.0-80.el8.x86_64
+exec { target: "rhel8", command: "systemctl is-active sshd" }
+put  { target: "rhel8", local: "x.txt", remote: "/tmp/x.txt" }
+```
+
+要点：`vmrun` 会话串行、别中途 kill；客户机没登录图形会话时 `runProgramInGuest` 会报"必须以交互方式登录"，命令行任务不受影响；Windows 客户机把 `shell: windows`。ssh 目标更简单：`{ type: ssh, host, user, key }`。
+
 ### 2.36 遮罩不是对话框，它有自己的开关
 
 页面变暗、点哪都没反应、`modals` 又是 0：这是引导层，不是对话框。

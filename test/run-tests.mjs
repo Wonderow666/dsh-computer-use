@@ -1350,5 +1350,52 @@ console.log("\n[expect before input, paths for recipes]");
   });
 }
 
+// ---------------------------------------------------------------------------
+// What a real session taught: plans that start with focus, and a desktop with
+// 400 windows.
+
+{
+  const t5 = boot();
+  await check("a plan whose first step is focus on the front window does not call focus", async () => {
+    cp.state.focusRefuse = 0;
+    const before = callOf("focus").length;
+    const r = trans(await t5.execute({ action: "run", hwnd: "656368", plan: "focus" }, {}));
+    assert.match(r, /1 focus ok \(already in front\)/);
+    eq(callOf("focus").length, before, "focus should not be called for a window already in front");
+  });
+
+  await check("a refused foreground switch is retried once with force", async () => {
+    cp.state.focusRefuse = 1;
+    const before = callOf("focus").length;
+    const r = trans(await t5.execute({ action: "run", hwnd: "999001", plan: "focus" }, {}));
+    assert.match(r, /1 focus ok \(after force\)/);
+    eq(callOf("focus").length, before + 2, "plain focus then forced focus");
+    assert.ok(callOf("focus")[callOf("focus").length - 1].argv.includes("--force"));
+    cp.state.focusRefuse = 0;
+  });
+}
+
+{
+  const t6 = boot();
+  await check("a 400-window desktop is capped and says so", async () => {
+    cp.state.windowsMany = 400;
+    const r = text(await t6.execute({ action: "windows", all: true }, {}));
+    eq(r.windows.length, 120);
+    eq(r.count, 400);
+    eq(r.more, 280);
+    assert.match(r.hint, /pass a title\/name filter/);
+    cp.state.windowsMany = 0;
+  });
+}
+
+{
+  const t7 = boot();
+  await check("state names the profiles and warns when no target is configured", async () => {
+    const r = text(await t7.execute({ action: "state" }, {}));
+    assert.equal(r.profiles.count, 0);
+    assert.match(String(r.hint), /no targets configured/);
+  });
+}
+
 console.log(`\n${pass} passed, ${fail} failed\n`);
 process.exit(fail ? 1 : 0);

@@ -29,6 +29,10 @@ export const state = {
   modalsQueue: null,
   readtextEmpty: false,
   staleHwnd: null,
+  // Tests say how many times a plain focus must be refused before --force lands.
+  focusRefuse: 0,
+  // Tests fill the desktop with this many windows to prove the list is capped.
+  windowsMany: 0,
   // Optional: [ [windows...], [windows...] ] handed out one call at a time.
   windowsQueue: null,
   // Tests say what a `watch` call should see: fired (default) or a timeout.
@@ -173,6 +177,16 @@ function payload(cmd, o) {
       };
     }
     case "windows": {
+      // A 400-window desktop is what the tool has to survive, not what it
+      // should print: one switch fills it with filler.
+      if (state.windowsMany) {
+        const many = Array.from({ length: state.windowsMany }, (_, i) => ({
+          hwnd: 700000 + i, title: `filler ${i}`, class: "Chrome_WidgetWin_1",
+          process: "chrome.exe", visible: true, foreground: false,
+          rect: { x: 0, y: 0, w: 100, h: 100 }
+        }));
+        return { ok: true, count: many.length, foreground: state.foreground, windows: many };
+      }
       // A plan can watch the window list change: each call may hand back the
       // next snapshot, and the last one sticks.
       if (Array.isArray(state.windowsQueue) && state.windowsQueue.length > 1) {
@@ -263,6 +277,10 @@ function payload(cmd, o) {
     case "procs":
       return { ok: true, count: 2, processes: [{ pid: 4242, name: "notepad.exe" }, { pid: 32992, name: "chrome.exe" }] };
     case "focus": {
+      if (state.focusRefuse > 0 && !("force" in o)) {
+        state.focusRefuse -= 1;
+        return { ok: false, error: "Windows blocks background apps from stealing focus" };
+      }
       if (state.staleHwnd != null && String(o.hwnd) === String(state.staleHwnd)) {
         return { ok: false, staleHwnd: Number(o.hwnd), error: `no window with hwnd ${o.hwnd} - it was closed or recreated; list windows again (or target it by title with run {window:...})` };
       }

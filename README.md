@@ -566,6 +566,41 @@ read 200
 
 实测（真机）：`initialize` 回 `serverInfo.name = "dsh-computer-use"` 与版本号；`tools/list` 一个工具、schema 与插件内定义**同一个对象**；`tools/call {action:"info"}` 拿到 `ok: true, screenW: 2560`；坏 action 回 `isError`；未知工具回 -32602。`test/mcp.mjs` 15 项全绿。
 
+## 一台虚拟机，一条命令（v0.37.0）
+
+真实会话里最费时的不是"点不到按钮"，而是"客户机里的输出只能截图 + OCR 拿回来"。VMware 的 target 一直在代码里，只是没人配。现在配好之后：
+
+```
+exec { target: "rhel8", command: "uname -r; whoami; hostname" }
+→ 4.18.0-80.el8.x86_64
+  root
+  hostlinux            (exit 0, 1.5s)
+```
+
+配置在 profile 的 `cordis.patch.yml` 里（Windows 路径用单引号包住，反斜杠就不必转义）：
+
+```yaml
+- id: dsh-computer-use
+  config:
+    targets:
+      rhel8:
+        type: vmware
+        vmrun: 'D:\LINUX666\vmrun.exe'
+        vmx: 'D:\LINUX666\LIN666\Red Hat Enterprise Linux 8 64 位.vmx'
+        user: root
+        password: '123456'
+        shell: posix
+```
+
+一条 `exec` 走 vmrun 把脚本塞进客户机、跑完、把 stdout/stderr/退出码带回来；ssh 目标同理（`type: ssh` + `host`/`user`）。**客户机里的输出、编译、日志，都别再走"点进控制台 + 截图 + OCR"**。
+
+同一轮还消化了四个真实用途里的教训：
+
+- **计划别死在第一步的 `focus` 上**：窗口已经在前台就不再调用；Windows 拒绝抢前台时自动升级一次 `--force`，并把这个事实写进 transcript（`focus ok (after force)`）。
+- **`windows all:true` 会封顶**：400 个窗口只列前 120，附 `count`/`more` 和"按标题过滤"的提示。列表是线索，不是账单。
+- **`state` 一次给全决策依据**：配了几个 profile、有没有 target、`locked` 是否意味着像素输入无效，全部写进 `hint`。
+- **`info` 的描述点明 `locked:true` 的含义**：它不是"屏幕黑了一下"，而是"点击和按键都不会落地"。
+
 ## 图标按钮也会关掉遮罩（v0.36.0）
 
 引导层的关闭键常常只有一个"✕"：没有文字、没有 aria-label，名字表永远匹配不上。
