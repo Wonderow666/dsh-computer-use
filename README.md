@@ -601,6 +601,8 @@ exec { target: "rhel8", command: "uname -r; whoami; hostname" }
 - **`state` 一次给全决策依据**：配了几个 profile、有没有 target、`locked` 是否意味着像素输入无效，全部写进 `hint`。
 - **`info` 的描述点明 `locked:true` 的含义**：它不是"屏幕黑了一下"，而是"点击和按键都不会落地"。
 
+同一轮还发现 `failures` 的字段会误导人：它返回的 `firstStep` 是**计划的第一行**，不是**失败的那一行**。真实数据里 5 条失败有 4 条是 `1 focus ok` 之后死在 `expect`（正则和界面措辞不一致，比如页面写"583个"而计划等 `/共 \d+ 项/`）。现在额外返回 `stoppedAt`、`failedStep`、`steps`，`expect` 的报错也会说"上面的原文才是窗口真正说的话，措辞不一致等多久都不会匹配"。
+
 ## 图标按钮也会关掉遮罩（v0.36.0）
 
 引导层的关闭键常常只有一个"✕"：没有文字、没有 aria-label，名字表永远匹配不上。

@@ -799,6 +799,10 @@ console.log("\n[failure forensics]");
     const mine = (r.failures || []).find((f) => f.dir === firstDir);
     assert.ok(mine, `the list does not include ${firstDir}`);
     assert.match(String(mine.stopped), /last ok:/);
+    // firstStep is the plan's first line; the line that failed is failedStep.
+    eq(mine.stoppedAt, 1);
+    assert.match(String(mine.failedStep), /^1 wait /);
+    eq(mine.steps, 1);
   });
 
   await check("a plan that worked leaves nothing behind", async () => {
