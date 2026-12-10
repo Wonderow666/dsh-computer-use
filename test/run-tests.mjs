@@ -803,6 +803,8 @@ console.log("\n[failure forensics]");
     eq(mine.stoppedAt, 1);
     assert.match(String(mine.failedStep), /^1 wait /);
     eq(mine.steps, 1);
+    // A list of failures without a next move teaches nothing.
+    assert.match(String(mine.next), /regex/);
   });
 
   await check("a plan that worked leaves nothing behind", async () => {

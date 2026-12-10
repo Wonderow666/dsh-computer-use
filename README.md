@@ -695,6 +695,12 @@ until /已保存|Saved/ 8000 key ctrl+s
 
 最后一条：控件 `invoke` 失败现在会**带着原因**回退到真实点击（`{"how":"click","invokeFailed":"ElementNotAvailableException…"}`）。虚拟列表回收元素时矩形仍然是对的——失败是事实，不该被吞掉。
 
+## 下一条建议，写在失败旁边（v0.38.0）
+
+失败记录只说明"死在哪"已经不够了：知道死在第 4 步 `expect`，下一个问题永远是"那我该改什么"。所以 `failures` 每条现在带一个 `next`，按失败的动词给建议：`expect` → 措辞对不上，抄屏幕原文；`type` → 查 IME/安全框/焦点；`click` → 坐标会过期，改用 `press NAME`；`invoke` → UIA 拒绝模式，退回 `press`/`clicknum`。
+
+`state` 也把"命中了一个现成方案"变成一句可执行的建议：前台窗口对上 `wps` 画像时，提示直接写 `run {profile:"wps", task:"read-page"}`，而不是只报"配了 6 个 profile"。
+
 ## 图片会过期，函数也会（v0.34.0）
 
 一张截图里的像素对应的是**那一刻**的屏幕。窗口挪走以后，那个点就不在原来的位置了；

@@ -337,6 +337,10 @@ DSH 的 HMR 默认只看配置（`root: []`）。在 profile 的 `cordis.patch.y
 
 - `via: corner` 表示那个关闭键没有名字，是按位置认出来的：只发生在遮罩内部，不会误点主界面的按钮。
 
+## 2.39 失败记录要能给下一步（v0.38.0）
+
+`failures` 的每条现在带 `next`。`expect` 超时不是页面慢，是正则的措辞页面没用过；`click` 失败不是鼠标坏，是坐标过期或被遮罩盖住。`state` 命中画像时直接给 `run {profile, task}` 的调用形状——"知道了"和"下一步调用什么"是两件事。
+
 ## 2.38 报错要能回答"那我该怎么办"
 
 - 看到 `ElementNotAvailableException`：不要重试同一个 id，先 `ui`/`find`。
